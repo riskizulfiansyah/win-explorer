@@ -1,25 +1,31 @@
 import type { Context } from 'elysia'
 import folderService from './folder.service'
+import type { GetFoldersQuery, GetChildrenQuery, GetChildrenParams } from './folder.type'
+import { DEFAULT_LIMIT } from '../../common/pagination'
+
+type RootsCtx = Context<{ query: GetFoldersQuery }>
+type ChildrenCtx = Context<{ params: GetChildrenParams; query: GetChildrenQuery }>
 
 const folderHandler = {
-    async getRoots({ query, status }: Context) {
+    async getRoots({ query, status }: RootsCtx) {
         try {
-            if (query.search) {
-                const data = await folderService.search(query.search)
-                return { data }
-            }
-
-            const data = await folderService.getRoots()
-            return { data }
+            const limit: number = Number(query.limit) || DEFAULT_LIMIT
+            const cursor: string | undefined = query.cursor
+            const data = query.search
+                ? await folderService.search(query.search, limit, cursor)
+                : await folderService.getRoots(limit, cursor)
+            return data
         } catch (e) {
             return status(500, { message: 'Internal server error' })
         }
     },
 
-    async getChildren({ params, status }: Context) {
+    async getChildren({ params, query, status }: ChildrenCtx) {
         try {
-            const data = await folderService.getChildren(params.id)
-            return { data }
+            const limit: number = Number(query.limit) || DEFAULT_LIMIT
+            const cursor: string | undefined = query.cursor
+            const data = await folderService.getChildren(params.id, limit, cursor)
+            return data
         } catch (e) {
             return status(500, { message: 'Internal server error' })
         }

@@ -1,20 +1,49 @@
 import folderRepository from './folder.repository'
-import { toFolderResponse, type FolderResponse } from './folder.type'
+import { decodeCursor, encodeCursor, toFolderResponse } from './folder.type'
+import type { FolderResponse, PaginatedResponse } from './folder.type'
+import { paginate, DEFAULT_LIMIT } from '../../common/pagination'
 
 const folderService = {
-    async getRoots(): Promise<FolderResponse[]> {
-        const data = await folderRepository.findRoots()
-        return data.map(toFolderResponse)
+    async getRoots(limit: number = DEFAULT_LIMIT, cursor?: string): Promise<PaginatedResponse<FolderResponse>> {
+        const decoded = cursor ? decodeCursor(cursor) : undefined
+        const rows = await folderRepository.findRoots(limit, decoded)
+        const { items, hasMore } = paginate(rows, limit)
+
+        return {
+            data: items.map(toFolderResponse),
+            meta: {
+                nextCursor: hasMore ? encodeCursor(items[items.length - 1]) : null,
+                hasMore,
+            },
+        }
     },
 
-    async getChildren(parentId: string): Promise<FolderResponse[]> {
-        const data = await folderRepository.findChildren(parentId)
-        return data.map(toFolderResponse)
+    async getChildren(parentId: string, limit = DEFAULT_LIMIT, cursor?: string): Promise<PaginatedResponse<FolderResponse>> {
+        const decoded = cursor ? decodeCursor(cursor) : undefined
+        const rows = await folderRepository.findChildren(parentId, limit, decoded)
+        const { items, hasMore } = paginate(rows, limit)
+
+        return {
+            data: items.map(toFolderResponse),
+            meta: {
+                nextCursor: hasMore ? encodeCursor(items[items.length - 1]) : null,
+                hasMore,
+            },
+        }
     },
 
-    async search(name: string): Promise<FolderResponse[]> {
-        const data = await folderRepository.findByName(name)
-        return data.map(toFolderResponse)
+    async search(name: string, limit = DEFAULT_LIMIT, cursor?: string): Promise<PaginatedResponse<FolderResponse>> {
+        const decoded = cursor ? decodeCursor(cursor) : undefined
+        const rows = await folderRepository.findByName(name, limit, decoded)
+        const { items, hasMore } = paginate(rows, limit)
+
+        return {
+            data: items.map(toFolderResponse),
+            meta: {
+                nextCursor: hasMore ? encodeCursor(items[items.length - 1]) : null,
+                hasMore,
+            },
+        }
     },
 }
 
