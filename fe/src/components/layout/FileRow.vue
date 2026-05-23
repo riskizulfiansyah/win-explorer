@@ -6,7 +6,7 @@
   >
     <!-- Icon -->
     <span class="mr-2 shrink-0 flex items-center">
-      <FolderOpen v-if="item.type === 'folder'" :size="15" class="text-[#e3b341]" />
+      <FolderIcon v-if="item.type === 'folder'" :size="15" class="text-[#e3b341]" />
       <component
         :is="fileIcon"
         v-else
@@ -37,16 +37,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed } from 'vue';
 import {
-  FolderOpen,
   FileText,
   FileCode,
   FileJson,
   FileImage,
-  File,
-} from 'lucide-vue-next'
-import type { FileItem } from './ContentPane.vue'
+  File, FolderIcon
+} from 'lucide-vue-next';
+import type { FileItem } from './ContentPane.vue';
 
 const props = defineProps<{
   item: FileItem

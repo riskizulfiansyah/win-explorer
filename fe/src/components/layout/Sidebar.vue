@@ -18,7 +18,7 @@
         id="tree-node-this-storage"
         class="flex items-center h-7 cursor-pointer select-none group rounded-sm mx-1 px-1 transition-colors duration-100"
         :class="[
-          activeId === 'this-storage'
+          activeFolderId === 'this-storage'
             ? 'bg-[#1f6feb] text-white'
             : 'text-[#c9d1d9] hover:bg-[#21262d]',
         ]"
@@ -52,9 +52,7 @@
           v-for="folder in roots"
           :key="folder.id"
           :folder="folder"
-          :active-id="activeId"
           :depth="1"
-          @select="activeId = $event"
         />
       </div>
 
@@ -68,13 +66,12 @@ import TreeNode from './TreeNode.vue'
 import { useFolder } from '@/presentation/folder/useFolder'
 import { ChevronRight, HardDrive } from 'lucide-vue-next'
 
-const activeId = ref<string>('this-storage')
 const isThisStorageOpen = ref<boolean>(true)
 
-const { roots, loadRoots, isLoading, expandedFolders } = useFolder()
+const { roots, loadRoots, isLoading, expandedFolders, activeFolderId, selectFolder } = useFolder()
 
 function toggleThisStorage() {
-  activeId.value = 'this-storage'
+  selectFolder('this-storage')
   isThisStorageOpen.value = !isThisStorageOpen.value
   
   if (!isThisStorageOpen.value) {

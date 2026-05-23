@@ -46,9 +46,7 @@
         v-for="child in children"
         :key="child.id"
         :folder="child"
-        :active-id="activeId"
         :depth="depth + 1"
-        @select="$emit('select', $event)"
       />
     </div>
   </div>
@@ -66,22 +64,17 @@ import { useFolder } from '@/presentation/folder/useFolder'
 
 const props = defineProps<{
   folder: Folder
-  activeId: string
   depth: number
 }>()
 
-const emit = defineEmits<{
-  select: [id: string]
-}>()
-
-const { isExpanded, toggleFolder, getChildrenOf } = useFolder()
+const { isExpanded, toggleFolder, getChildrenOf, activeFolderId, selectFolder } = useFolder()
 
 const isOpen = computed(() => isExpanded(props.folder.id))
 const children = computed(() => getChildrenOf(props.folder.id))
-const isActive = computed(() => props.activeId === props.folder.id)
+const isActive = computed(() => activeFolderId.value === props.folder.id)
 
 async function onClick() {
-  emit('select', props.folder.id)
+  await selectFolder(props.folder.id)
   await toggleFolder(props.folder)
 }
 </script>

@@ -17,13 +17,17 @@
     </div>
 
     <!-- File List -->
-    <div id="file-list" class="flex-1 overflow-y-auto">
+    <div id="file-list" class="flex-1 overflow-y-auto relative">
+      <div v-if="isLoadingContent" class="absolute inset-0 flex items-center justify-center bg-[#1c2128]/50 z-10 text-[#8b949e]">
+        Loading...
+      </div>
       <FileRow
-        v-for="item in files"
+        v-for="item in currentItems"
         :key="item.id"
         :item="item"
         :selected="selectedId === item.id"
         @click="selectedId = item.id"
+        @dblclick="handleDoubleClick(item)"
       />
 
       <!-- Empty space clickable to deselect -->
@@ -33,8 +37,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import FileRow from './FileRow.vue'
+import { useFolder } from '@/presentation/folder/useFolder'
 
 export interface FileItem {
   id: string
@@ -46,15 +51,36 @@ export interface FileItem {
   size?: string
 }
 
-const selectedId = ref<string | null>('file-index')
+const selectedId = ref<string | null>(null)
 
-const files = ref<FileItem[]>([
-  { id: 'folder-src',     name: 'src',          type: 'folder', dateModified: 'Oct 24, 2023', dateCreated: 'Oct 10, 2023' },
-  { id: 'folder-assets',  name: 'assets',        type: 'folder', dateModified: 'Oct 20, 2023', dateCreated: 'Oct 10, 2023' },
-  { id: 'file-appjs',     name: 'app.js',        type: 'file',   ext: 'js',   dateModified: 'Oct 23, 2023', dateCreated: 'Oct 11, 2023', size: '45.1 KB' },
-  { id: 'file-index',     name: 'index.html',    type: 'file',   ext: 'html', dateModified: 'Oct 24, 2023', dateCreated: 'Oct 11, 2023', size: '12.4 KB' },
-  { id: 'file-styles',    name: 'styles.css',    type: 'file',   ext: 'css',  dateModified: 'Oct 22, 2023', dateCreated: 'Oct 11, 2023', size: '8.2 KB'  },
-  { id: 'file-readme',    name: 'README.md',     type: 'file',   ext: 'md',   dateModified: 'Oct 19, 2023', dateCreated: 'Oct 10, 2023', size: '2.1 KB'  },
-  { id: 'file-pkgjson',   name: 'package.json',  type: 'file',   ext: 'json', dateModified: 'Oct 18, 2023', dateCreated: 'Oct 10, 2023', size: '1.5 KB'  },
-])
+const { roots, getChildrenOf, activeFolderId, loadingFolderIds, selectFolder, toggleFolder, isExpanded, folderMap } = useFolder()
+
+const isLoadingContent = computed(() => {
+  return loadingFolderIds.value.has(activeFolderId.value)
+})
+
+const currentItems = computed<FileItem[]>(() => {
+  const folders = activeFolderId.value === 'this-storage'
+    ? roots.value
+    : getChildrenOf(activeFolderId.value)
+
+  return folders.map(folder => ({
+    id: folder.id,
+    name: folder.name,
+    type: 'folder',
+    dateModified: new Date(folder.updatedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+    dateCreated: new Date(folder.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+  }))
+})
+
+async function handleDoubleClick(item: FileItem) {
+  if (item.type === 'folder') {
+    await selectFolder(item.id)
+    // Also expand the tree node if it has children and is not yet open
+    const folder = folderMap.value.get(item.id)
+    if (folder && folder.hasChildren && !isExpanded(item.id)) {
+      await toggleFolder(folder)
+    }
+  }
+}
 </script>

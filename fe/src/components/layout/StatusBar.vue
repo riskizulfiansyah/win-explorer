@@ -6,18 +6,18 @@
     <!-- Breadcrumb -->
     <nav id="status-breadcrumb" class="flex items-center gap-1 text-[11px] text-[#8b949e]">
       <span
-        v-for="(crumb, i) in breadcrumbs"
-        :key="crumb"
+        v-for="(crumb, i) in breadcrumb"
+        :key="crumb.id"
         class="flex items-center gap-1"
       >
         <span
           class="hover:text-[#e6edf3] cursor-pointer transition-colors duration-100"
-          :class="{ 'text-[#e6edf3]': i === breadcrumbs.length - 1 }"
+          :class="{ 'text-[#e6edf3]': i === breadcrumb.length - 1 }"
         >
-          {{ crumb }}
+          {{ crumb.name }}
         </span>
         <ChevronRight
-          v-if="i < breadcrumbs.length - 1"
+          v-if="i < breadcrumb.length - 1"
           :size="10"
           class="text-[#484f58]"
         />
@@ -42,6 +42,7 @@
 
 <script setup lang="ts">
 import { ChevronRight } from 'lucide-vue-next'
+import { useFolder } from '@/presentation/folder/useFolder'
 
-const breadcrumbs = ['Root', 'Projects', 'Q3_Roadmap', 'index.html']
+const { breadcrumb } = useFolder()
 </script>

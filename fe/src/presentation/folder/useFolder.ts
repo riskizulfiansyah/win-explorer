@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue'
+import { ref, computed, type ComputedRef } from 'vue'
 import type { Folder } from '@/domain/folder/folder.entity'
 import { FolderRepositoryImpl } from '@/data/folder/folder.repository.impl'
 
@@ -9,6 +9,10 @@ const folderMap = ref<Map<string, Folder>>(new Map())
 
 // Track expanded folders
 const expandedFolders = ref<Set<string>>(new Set())
+
+// Track selected folder globally
+const activeFolderId = ref<string>('this-storage')
+const loadingFolderIds = ref<Set<string>>(new Set())
 
 export function useFolder() {
   const isLoading = ref(false)
@@ -42,6 +46,7 @@ export function useFolder() {
 
   const loadChildren = async (parentId: string) => {
     isLoading.value = true
+    loadingFolderIds.value.add(parentId)
     error.value = null
     try {
       const response = await repository.getChildren(parentId)
@@ -55,6 +60,7 @@ export function useFolder() {
       }
     } finally {
       isLoading.value = false
+      loadingFolderIds.value.delete(parentId)
     }
   }
 
@@ -88,6 +94,33 @@ export function useFolder() {
 
   const isExpanded = (folderId: string) => expandedFolders.value.has(folderId)
 
+  // Build an ordered breadcrumb trail for the current folder (folders only, no files)
+  const breadcrumb: ComputedRef<{ id: string; name: string }[]> = computed(() => {
+    const segments: { id: string; name: string }[] = []
+    let currentId: string | null = activeFolderId.value
+    while (currentId && currentId !== 'this-storage') {
+      const folder = folderMap.value.get(currentId)
+      if (!folder) break
+      segments.unshift({ id: folder.id, name: folder.name })
+      currentId = folder.parentId ?? 'this-storage'
+    }
+    segments.unshift({ id: 'this-storage', name: 'This Storage' })
+    return segments
+  })
+
+  const selectFolder = async (id: string) => {
+    activeFolderId.value = id
+    if (id !== 'this-storage') {
+      const folder = folderMap.value.get(id)
+      if (folder && folder.hasChildren) {
+        const currentChildren = getChildrenOf(id)
+        if (currentChildren.length === 0 && !loadingFolderIds.value.has(id)) {
+          await loadChildren(id)
+        }
+      }
+    }
+  }
+
   return {
     folderMap,
     expandedFolders,
@@ -99,5 +132,9 @@ export function useFolder() {
     loadChildren,
     toggleFolder,
     isExpanded,
+    activeFolderId,
+    loadingFolderIds,
+    selectFolder,
+    breadcrumb,
   }
 }
