@@ -12,67 +12,77 @@
 
     <!-- Tree -->
     <nav id="sidebar-tree" class="flex-1 overflow-y-auto py-1">
-      <TreeNode
-        v-for="node in tree"
-        :key="node.id"
-        :node="node"
-        :active-id="activeId"
-        :depth="0"
-        @select="activeId = $event"
-      />
+      
+      <!-- Static Root: This Storage -->
+      <div
+        id="tree-node-this-storage"
+        class="flex items-center h-7 cursor-pointer select-none group rounded-sm mx-1 px-1 transition-colors duration-100"
+        :class="[
+          activeId === 'this-storage'
+            ? 'bg-[#1f6feb] text-white'
+            : 'text-[#c9d1d9] hover:bg-[#21262d]',
+        ]"
+        :style="{ paddingLeft: `4px` }"
+        @click="toggleThisStorage"
+      >
+        <span class="w-4 h-4 flex items-center justify-center shrink-0 mr-0.5">
+          <ChevronRight
+            :size="12"
+            class="transition-transform duration-150"
+            :class="{ 'rotate-90': isThisStorageOpen }"
+          />
+        </span>
+
+        <span class="mr-1.5 shrink-0 flex items-center">
+          <HardDrive
+            :size="14"
+            class="text-[#8b949e]"
+          />
+        </span>
+
+        <span class="text-xs truncate font-medium leading-none">This Storage</span>
+      </div>
+
+      <!-- Root Folders -->
+      <div v-if="isThisStorageOpen">
+        <div v-if="isLoading && roots.length === 0" class="px-6 py-1 text-xs text-[#8b949e]">
+          Loading...
+        </div>
+        <TreeNode
+          v-for="folder in roots"
+          :key="folder.id"
+          :folder="folder"
+          :active-id="activeId"
+          :depth="1"
+          @select="activeId = $event"
+        />
+      </div>
+
     </nav>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import TreeNode from './TreeNode.vue'
+import { useFolder } from '@/presentation/folder/useFolder'
+import { ChevronRight, HardDrive } from 'lucide-vue-next'
 
-export interface FileNode {
-  id: string
-  name: string
-  type: 'folder' | 'file'
-  children?: FileNode[]
+const activeId = ref<string>('this-storage')
+const isThisStorageOpen = ref<boolean>(true)
+
+const { roots, loadRoots, isLoading, expandedFolders } = useFolder()
+
+function toggleThisStorage() {
+  activeId.value = 'this-storage'
+  isThisStorageOpen.value = !isThisStorageOpen.value
+  
+  if (!isThisStorageOpen.value) {
+    expandedFolders.value.clear()
+  }
 }
 
-const activeId = ref<string>('q3-index')
-
-const tree = ref<FileNode[]>([
-  {
-    id: 'root',
-    name: 'Root',
-    type: 'folder',
-    children: [
-      {
-        id: 'drives',
-        name: 'Drives',
-        type: 'folder',
-        children: [
-          { id: 'drive-c', name: 'C:', type: 'folder' },
-          { id: 'drive-d', name: 'D:', type: 'folder' },
-        ],
-      },
-      {
-        id: 'projects',
-        name: 'Projects',
-        type: 'folder',
-        children: [
-          { id: 'q1', name: 'Q1_Roadmap', type: 'folder' },
-          { id: 'q2', name: 'Q2_Roadmap', type: 'folder' },
-          {
-            id: 'q3',
-            name: 'Q3_Roadmap',
-            type: 'folder',
-            children: [
-              { id: 'q3-src', name: 'src', type: 'folder' },
-              { id: 'q3-assets', name: 'assets', type: 'folder' },
-              { id: 'q3-index', name: 'index.html', type: 'file' },
-            ],
-          },
-          { id: 'q4', name: 'Q4_Roadmap', type: 'folder' },
-        ],
-      },
-    ],
-  },
-])
+onMounted(() => {
+  loadRoots()
+})
 </script>
