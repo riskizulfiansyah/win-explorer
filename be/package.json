@@ -1,5 +1,5 @@
 {
-  "name": "win-explorer-be",
+  "name": "@win-explorer/backend",
   "version": "1.0.0",
   "scripts": {
     "test": "bun test",
@@ -10,7 +10,8 @@
     "db:migrate": "bunx drizzle-kit migrate",
     "db:push": "bunx drizzle-kit push",
     "db:studio": "bunx drizzle-kit studio",
-    "db:seed": "bun src/db/seed.ts"
+    "db:seed": "bun src/db/seed.ts",
+    "format": "prettier --write src/"
   },
   "dependencies": {
     "dotenv": "^17.4.2",

@@ -1,0 +1,17 @@
+{
+  "name": "win-explorer",
+  "private": true,
+  "workspaces": ["be", "fe"],
+  "scripts": {
+    "dev": "concurrently -n be,fe -c blue,green \"bun run --cwd be dev\" \"bun run --cwd fe dev\"",
+    "build": "bun run --cwd fe build",
+    "test": "bun run --cwd be test && bun run --cwd fe test:unit",
+    "lint": "bun run --cwd fe lint",
+    "format": "prettier --write \"**/*.{ts,vue,json,css,md}\""
+  },
+  "devDependencies": {
+    "concurrently": "^9",
+    "prettier": "^3.8.3",
+    "typescript": "~6.0.0"
+  }
+}
