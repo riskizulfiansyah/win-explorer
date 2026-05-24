@@ -10,6 +10,19 @@ export default defineConfig((configEnv) =>
         environment: 'jsdom',
         exclude: [...configDefaults.exclude, 'e2e/**'],
         root: fileURLToPath(new URL('./', import.meta.url)),
+        coverage: {
+          provider: 'v8',
+          reporter: ['text'],
+          exclude: [
+            'e2e/**',
+            'src/main.ts',
+            'src/assets/**',
+            'src/domain/**',
+            'src/App.vue',
+            'src/components/layout/TopBar.vue',
+            '**/*.d.ts',
+          ],
+        },
       },
     })
   )
