@@ -21,7 +21,10 @@ A web-based Windows Explorer clone that lets you browse a folder and file hierar
 
 ```
 win-explorer/
-├── be/               # Backend (Elysia API)
+├── package.json      # Root workspace config
+├── bun.lock          # Single lockfile for all packages
+├── docker-compose.yml
+├── be/               # @win-explorer/backend (Elysia API)
 │   └── src/
 │       ├── db/       # Drizzle schema, migrations, seed
 │       ├── modules/
@@ -32,13 +35,12 @@ win-explorer/
 │       │       ├── folder.route.ts      # Route definitions
 │       │       └── folder.type.ts       # Types & schemas
 │       └── index.ts  # App entry point
-├── fe/               # Frontend (Vue 3)
-│   └── src/
-│       ├── components/layout/  # UI components
-│       ├── domain/             # Domain models
-│       ├── data/               # API repositories
-│       └── presentation/       # View-level logic
-└── docker-compose.yml
+└── fe/               # @win-explorer/frontend (Vue 3)
+    └── src/
+        ├── components/layout/  # UI components
+        ├── domain/             # Domain models
+        ├── data/               # API repositories
+        └── presentation/       # View-level logic
 ```
 
 ---
@@ -62,13 +64,41 @@ The frontend follows a similar separation:
 
 ## API
 
-All endpoints are versioned under `/api/v1`.
+All endpoints are versioned under `/api/v1`. Responses are paginated with cursor-based pagination.
 
-| Method | Endpoint                    | Description                                |
-|--------|-----------------------------|--------------------------------------------|
-| GET    | `/api/v1/folders`           | Returns all root folders (no parent)       |
-| GET    | `/api/v1/folders/:id/children` | Returns direct children of a folder    |
-| GET    | `/health`                   | Health check                               |
+| Method | Endpoint                          | Description                                          | Used by FE |
+|--------|-----------------------------------|------------------------------------------------------|------------|
+| GET    | `/api/v1/folders`                 | Root-level folders (parentId === null)               | Yes        |
+| GET    | `/api/v1/folders/:id`             | Folder contents — sub-folders + files                | Yes        |
+| GET    | `/api/v1/folders/:parentId/children` | Direct sub-folder children only                   | No         |
+| GET    | `/health`                         | Server health check                                  | —          |
+| GET    | `/health/s3`                      | S3 / MinIO connectivity check                        | —          |
+
+### Response shapes
+
+**`GET /api/v1/folders`** and **`GET /api/v1/folders/:parentId/children`**
+
+```json
+{
+  "data": [
+    { "id": "...", "name": "...", "parentId": null | "...", "hasChildren": true | false, "createdAt": "...", "updatedAt": "..." }
+  ],
+  "meta": { "nextCursor": null | "...", "hasMore": false }
+}
+```
+
+**`GET /api/v1/folders/:id`**
+
+```json
+{
+  "folder": { "id": "...", "name": "...", ... },
+  "data": [
+    { "id": "...", "name": "...", "parentId": "...", "type": "folder", "hasChildren": true | false, ... },
+    { "id": "...", "name": "...", "folderId": "...", "type": "file", "ext": "...", "mimeType": "...", "size": 123, "url": "...", ... }
+  ],
+  "meta": { "nextCursor": null | "...", "hasMore": false }
+}
+```
 
 ---
 
@@ -91,73 +121,97 @@ This keeps every API call O(n) for the immediate children of one node — fast, 
 
 ---
 
-## Getting Started
+## Getting Started (Local Development)
 
 ### Prerequisites
 
 - [Bun](https://bun.sh) ≥ 1.x
-- A running PostgreSQL instance
+- Docker & Docker Compose
 
 ### 1. Configure environment
 
-**Backend** — copy and edit `be/.env`:
-
 ```bash
-cp be/.env.example be/.env
+cp .env.example .env
 ```
 
-| Variable       | Description                                      | Default                                              |
-|----------------|--------------------------------------------------|------------------------------------------------------|
-| `DATABASE_URL` | Full PostgreSQL connection string                | `postgresql://postgres:postgres@localhost:5432/explorer_db` |
-| `DATABASE_SSL` | Enable SSL for the database connection           | `false`                                              |
-| `APP_PORT`     | Port the Elysia API server listens on            | `3000`                                               |
-
-**Frontend** — copy and edit `fe/.env`:
+### 2. Start infra services
 
 ```bash
-cp fe/.env.example fe/.env
+docker compose up -d db minio
 ```
 
-| Variable                | Description                                                  | Default                        |
-|-------------------------|--------------------------------------------------------------|--------------------------------|
-| `VITE_API_PROXY_TARGET` | URL the Vite dev server proxies `/api` requests to (backend) | `http://localhost:3000`        |
-
-### 2. Run the backend
+### 3. Install dependencies
 
 ```bash
-cd be
 bun install
-bun run db:migrate   # apply migrations
-bun run db:seed      # seed sample data
-bun run dev          # start dev server on :3000
 ```
 
-### 3. Run the frontend
+### 4. Run migrations & seed
 
 ```bash
-cd fe
-bun install
-bun run dev          # start Vite dev server on :5173
+bun run --cwd be db:migrate
+bun run --cwd be db:seed-folders
+bun run --cwd be db:seed-files
+```
+
+### 5. Start dev servers
+
+```bash
+bun run dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173) in your browser.
 
 ---
 
+## Docker (Production)
+
+### 1. Configure environment
+
+```bash
+cp .env.example .env
+```
+
+### 2. Start all services
+
+```bash
+docker compose up -d
+```
+
+App opens at [http://localhost](http://localhost) (port 80, frontend).
+
+### 3. Seed sample data (first time only)
+
+```bash
+docker compose exec be bun run db:seed-folders
+docker compose exec be bun run db:seed-files
+```
+
+### Rebuild after code changes
+
+```bash
+docker compose build
+docker compose up -d
+```
+
+### Stop
+
+```bash
+docker compose down
+```
+
+---
+
 ## Running Tests
 
 ```bash
-# Backend
-cd be
-bun test
+# All tests (backend + frontend unit)
+bun run test
 
-# Frontend — unit tests
-cd fe
-bun run test:unit
-
-# Frontend — E2E tests (requires dev server running)
-cd fe
-bun run test:e2e
+# Or individually:
+bun run --cwd be test               # backend
+bun run --cwd fe test:unit          # frontend unit
+bun run --cwd fe test:e2e           # frontend E2E (requires dev server)
 ```
 
 ---
@@ -165,9 +219,8 @@ bun run test:e2e
 ## Database Management
 
 ```bash
-cd be
-bun run db:generate   # generate migration files from schema changes
-bun run db:migrate    # apply pending migrations
-bun run db:studio     # open Drizzle Studio GUI
-bun run db:seed       # seed initial data
+bun run --cwd be db:generate   # generate migration files
+bun run --cwd be db:migrate    # apply pending migrations
+bun run --cwd be db:studio     # open Drizzle Studio GUI
+bun run --cwd be db:seed       # seed initial data
 ```

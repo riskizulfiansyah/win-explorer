@@ -1,0 +1,9 @@
+node_modules
+bun.lock
+.env
+.env.local
+*.tsbuildinfo
+coverage
+dist
+.eslintcache
+.DS_Store
