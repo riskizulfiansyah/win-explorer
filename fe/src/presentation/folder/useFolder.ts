@@ -1,18 +1,18 @@
 import { ref, computed, type ComputedRef } from 'vue'
 import type { Folder } from '@/domain/folder/folder.entity'
+import type { FileItemData } from '@/domain/file/file.entity'
 import { FolderRepositoryImpl } from '@/data/folder/folder.repository.impl'
 
 const repository = new FolderRepositoryImpl()
 
-// Store all folders in a map by ID for easy access and updates
 const folderMap = ref<Map<string, Folder>>(new Map())
+const fileMap = ref<Map<string, FileItemData>>(new Map())
 
-// Track expanded folders
 const expandedFolders = ref<Set<string>>(new Set())
 
-// Track selected folder globally
 const activeFolderId = ref<string>('this-storage')
 const loadingFolderIds = ref<Set<string>>(new Set())
+const selectedItemId = ref<string | null>(null)
 
 export function useFolder() {
   const isLoading = ref(false)
@@ -26,13 +26,17 @@ export function useFolder() {
     return Array.from(folderMap.value.values()).filter(f => f.parentId === parentId)
   }
 
+  const getFilesOf = (folderId: string) => {
+    return Array.from(fileMap.value.values()).filter(f => f.folderId === folderId)
+  }
+
   const loadRoots = async () => {
     isLoading.value = true
     error.value = null
     try {
       const response = await repository.getRoots()
       response.data.forEach(folder => {
-        folderMap.value.set(folder.id, folder)
+        folderMap.value.set(folder.id, { ...folder, type: 'folder' as const })
       })
     } catch (e: unknown) {
       error.value = 'Failed to load root folders'
@@ -44,49 +48,65 @@ export function useFolder() {
     }
   }
 
-  const loadChildren = async (parentId: string) => {
-    isLoading.value = true
-    loadingFolderIds.value.add(parentId)
+  const loadFolderContents = async (id: string) => {
+    loadingFolderIds.value.add(id)
     error.value = null
     try {
-      const response = await repository.getChildren(parentId)
-      response.data.forEach(folder => {
-        folderMap.value.set(folder.id, folder)
+      const response = await repository.getFolderContents(id)
+      response.data.forEach(item => {
+        if (item.type === 'folder') {
+          folderMap.value.set(item.id, {
+            id: item.id,
+            name: item.name,
+            parentId: item.parentId,
+            hasChildren: item.hasChildren,
+            type: 'folder',
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt,
+          })
+        } else {
+          fileMap.value.set(item.id, item)
+        }
       })
     } catch (e: unknown) {
-      error.value = 'Failed to load children folders'
+      error.value = 'Failed to load folder contents'
       if (e instanceof Error) {
         error.value = e.message
       }
     } finally {
-      isLoading.value = false
-      loadingFolderIds.value.delete(parentId)
+      loadingFolderIds.value.delete(id)
     }
+  }
+
+  const loadChildren = async (parentId: string) => {
+    await loadFolderContents(parentId)
   }
 
   const closeDescendants = (parentId: string) => {
     const children = getChildrenOf(parentId)
     children.forEach(child => {
       expandedFolders.value.delete(child.id)
-      closeDescendants(child.id) // Recursively close
+      closeDescendants(child.id)
     })
+  }
+
+  const hasLoaded = (id: string) => {
+    const folders = getChildrenOf(id)
+    const files = getFilesOf(id)
+    return folders.length > 0 || files.length > 0
   }
 
   const toggleFolder = async (folder: Folder) => {
     const expanded = expandedFolders.value.has(folder.id)
 
     if (expanded) {
-      // Closing folder
       expandedFolders.value.delete(folder.id)
       closeDescendants(folder.id)
     } else {
-      // Expanding folder
       expandedFolders.value.add(folder.id)
       if (folder.hasChildren) {
-        // Only fetch if not already fetched
-        const currentChildren = getChildrenOf(folder.id)
-        if (currentChildren.length === 0) {
-          await loadChildren(folder.id)
+        if (!hasLoaded(folder.id) && !loadingFolderIds.value.has(folder.id)) {
+          await loadFolderContents(folder.id)
         }
       }
     }
@@ -94,7 +114,6 @@ export function useFolder() {
 
   const isExpanded = (folderId: string) => expandedFolders.value.has(folderId)
 
-  // Build an ordered breadcrumb trail for the current folder (folders only, no files)
   const breadcrumb: ComputedRef<{ id: string; name: string }[]> = computed(() => {
     const segments: { id: string; name: string }[] = []
     let currentId: string | null = activeFolderId.value
@@ -108,33 +127,46 @@ export function useFolder() {
     return segments
   })
 
+  const setSelectedItem = (id: string | null) => {
+    selectedItemId.value = id
+  }
+
+  const selectedItem = computed(() => {
+    const id = selectedItemId.value
+    if (id === null) return null
+    return folderMap.value.get(id) ?? fileMap.value.get(id) ?? null
+  })
+
   const selectFolder = async (id: string) => {
     activeFolderId.value = id
     if (id !== 'this-storage') {
-      const folder = folderMap.value.get(id)
-      if (folder && folder.hasChildren) {
-        const currentChildren = getChildrenOf(id)
-        if (currentChildren.length === 0 && !loadingFolderIds.value.has(id)) {
-          await loadChildren(id)
-        }
+      if (!hasLoaded(id) && !loadingFolderIds.value.has(id)) {
+        await loadFolderContents(id)
       }
     }
   }
 
   return {
     folderMap,
+    fileMap,
     expandedFolders,
     roots,
     isLoading,
     error,
     getChildrenOf,
+    getFilesOf,
     loadRoots,
     loadChildren,
+    loadFolderContents,
     toggleFolder,
     isExpanded,
     activeFolderId,
     loadingFolderIds,
+    selectedItemId,
+    selectedItem,
+    setSelectedItem,
     selectFolder,
     breadcrumb,
+    hasLoaded,
   }
 }

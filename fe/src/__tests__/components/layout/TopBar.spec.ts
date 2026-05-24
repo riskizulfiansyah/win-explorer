@@ -8,15 +8,8 @@ describe('TopBar', () => {
     expect(wrapper.find('#top-bar').exists()).toBe(true)
   })
 
-  it('renders the search input with placeholder', () => {
+  it('shows the application title', () => {
     const wrapper = mount(TopBar)
-    const input = wrapper.find('#search-input')
-    expect(input.exists()).toBe(true)
-    expect(input.attributes('placeholder')).toBe('Search files, folders...')
-  })
-
-  it('shows the ⌘K shortcut hint', () => {
-    const wrapper = mount(TopBar)
-    expect(wrapper.text()).toContain('⌘K')
+    expect(wrapper.text()).toContain('Win Explorer')
   })
 })

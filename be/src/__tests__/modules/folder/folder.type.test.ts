@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test'
-import { encodeCursor, decodeCursor, toFolderResponse } from '../../../modules/folder/folder.type'
+import { describe, expect, test, beforeAll, mock } from 'bun:test'
+import { toFolderResponse } from '../../../modules/folder/folder.type'
 import type { Folder } from '../../../db/schema'
 
 const mockFolder: Folder & { hasChildren: boolean } = {
@@ -12,36 +12,19 @@ const mockFolder: Folder & { hasChildren: boolean } = {
     hasChildren: true,
 }
 
-describe('encodeCursor', () => {
-    test('encodes createdAt ISO string and id separated by underscore', () => {
-        const result = encodeCursor(mockFolder)
-        expect(result).toBe('2024-01-15T10:30:00.000Z_550e8400-e29b-41d4-a716-446655440000')
-    })
+let toFolderContentItem: Function
+let toFileContentItem: Function
+
+beforeAll(() => {
+    mock.module('../../../storage/s3', () => ({
+        getPublicUrl: (key: string) => `https://cdn.example.com/${key}`,
+    }))
 })
 
-describe('decodeCursor', () => {
-    test('decodes cursor string into cursorDate and cursorId', () => {
-        const cursor = '2024-01-15T10:30:00.000Z_550e8400-e29b-41d4-a716-446655440000'
-        const result = decodeCursor(cursor)
-        expect(result.cursorDate).toEqual(new Date('2024-01-15T10:30:00.000Z'))
-        expect(result.cursorId).toBe('550e8400-e29b-41d4-a716-446655440000')
-    })
-
-    test('handles cursor from a different date', () => {
-        const cursor = '2024-06-01T12:00:00.000Z_550e8400-e29b-41d4-a716-446655440001'
-        const result = decodeCursor(cursor)
-        expect(result.cursorDate).toEqual(new Date('2024-06-01T12:00:00.000Z'))
-        expect(result.cursorId).toBe('550e8400-e29b-41d4-a716-446655440001')
-    })
-})
-
-describe('encodeCursor / decodeCursor roundtrip', () => {
-    test('roundtrips correctly', () => {
-        const encoded = encodeCursor(mockFolder)
-        const decoded = decodeCursor(encoded)
-        expect(decoded.cursorDate.getTime()).toBe(mockFolder.createdAt.getTime())
-        expect(decoded.cursorId).toBe(mockFolder.id)
-    })
+beforeAll(async () => {
+    const mod = await import('../../../modules/folder/folder.type')
+    toFolderContentItem = mod.toFolderContentItem
+    toFileContentItem = mod.toFileContentItem
 })
 
 describe('toFolderResponse', () => {
@@ -72,5 +55,63 @@ describe('toFolderResponse', () => {
         expect(typeof result.updatedAt).toBe('string')
         expect(result.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
         expect(result.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    })
+})
+
+describe('toFolderContentItem', () => {
+    test('transforms folder to FolderContentItem with type folder', () => {
+        const result = toFolderContentItem(mockFolder)
+        expect(result.type).toBe('folder')
+        expect(result.id).toBe('550e8400-e29b-41d4-a716-446655440000')
+        expect(result.name).toBe('root')
+        expect(result.parentId).toBeNull()
+        expect(result.hasChildren).toBe(true)
+        expect(result.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+        expect(result.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    })
+})
+
+describe('toFileContentItem', () => {
+    test('transforms file to FolderContentItem with type file', () => {
+        const file = {
+            id: '660e8400-e29b-41d4-a716-446655440001',
+            name: 'document.pdf',
+            mimeType: 'application/pdf',
+            size: 1024,
+            folderId: '550e8400-e29b-41d4-a716-446655440000',
+            storagePath: 'folder-uuid/document.pdf',
+            createdAt: new Date('2024-01-15T10:30:00.000Z'),
+            updatedAt: new Date('2024-01-15T10:30:00.000Z'),
+            deletedAt: null,
+        }
+
+        const result = toFileContentItem(file)
+
+        expect(result.type).toBe('file')
+        expect(result.id).toBe('660e8400-e29b-41d4-a716-446655440001')
+        expect(result.name).toBe('document.pdf')
+        expect(result.folderId).toBe('550e8400-e29b-41d4-a716-446655440000')
+        expect(result.ext).toBe('pdf')
+        expect(result.mimeType).toBe('application/pdf')
+        expect(result.size).toBe(1024)
+        expect(result.url).toBe('https://cdn.example.com/folder-uuid/document.pdf')
+    })
+
+    test('coerces null mimeType and size', () => {
+        const file = {
+            id: '1',
+            name: 'file.txt',
+            mimeType: undefined as unknown as string | null,
+            size: undefined as unknown as number | null,
+            folderId: 'folder-1',
+            storagePath: 'key',
+            createdAt: new Date('2024-01-01T00:00:00.000Z'),
+            updatedAt: new Date('2024-01-01T00:00:00.000Z'),
+            deletedAt: null,
+        }
+
+        const result = toFileContentItem(file)
+        expect(result.mimeType).toBeNull()
+        expect(result.size).toBeNull()
     })
 })

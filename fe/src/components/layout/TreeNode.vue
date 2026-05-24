@@ -10,7 +10,7 @@
           : 'text-[#c9d1d9] hover:bg-[#21262d]',
       ]"
       :style="{ paddingLeft: `${depth * 12 + 4}px` }"
-      @click="onClick"
+      @click.stop="onClick"
     >
       <!-- Chevron -->
       <span class="w-4 h-4 flex items-center justify-center shrink-0 mr-0.5">

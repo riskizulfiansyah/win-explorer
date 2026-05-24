@@ -2,7 +2,7 @@ import db from '../../db'
 import { folders } from '../../db/schema'
 import { eq, isNull, ilike, sql, or, and, gt, getTableColumns } from 'drizzle-orm'
 import type { Folder } from '../../db/schema'
-import { CursorParams } from './folder.type'
+import type { CursorParams } from '../../common/pagination'
 import { DEFAULT_LIMIT } from '../../common/pagination'
 
 type FolderWithMeta = Folder & { hasChildren: boolean }

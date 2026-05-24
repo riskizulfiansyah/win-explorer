@@ -3,6 +3,7 @@ export interface Folder {
   name: string
   parentId: string | null
   hasChildren: boolean
+  type: 'folder'
   createdAt: string
   updatedAt: string
 }

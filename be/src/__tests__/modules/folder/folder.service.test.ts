@@ -1,5 +1,4 @@
 import { describe, expect, test, beforeAll, mock } from 'bun:test'
-import type { PaginatedResponse, FolderResponse } from '../../../modules/folder/folder.type'
 
 const mockFolders: Array<Record<string, unknown>> = [
     {
@@ -25,8 +24,20 @@ const mockFolders: Array<Record<string, unknown>> = [
 const mockFindRoots = mock(() => Promise.resolve(mockFolders))
 const mockFindChildren = mock(() => Promise.resolve(mockFolders))
 const mockFindByName = mock(() => Promise.resolve(mockFolders))
+const mockFileFindByFolderId = mock(() => Promise.resolve([]))
 
-beforeAll(async () => {
+const mockFolderRow = {
+    id: '550e8400-e29b-41d4-a716-446655440001',
+    name: 'Documents',
+    parentId: null,
+    createdAt: new Date('2024-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2024-01-01T00:00:00.000Z'),
+    deletedAt: null,
+}
+
+const mockDbThen = mock((fn: (rows: unknown[]) => unknown) => fn([mockFolderRow]))
+
+beforeAll(() => {
     mock.module('../../../modules/folder/folder.repository', () => ({
         default: {
             findRoots: mockFindRoots,
@@ -34,9 +45,27 @@ beforeAll(async () => {
             findByName: mockFindByName,
         },
     }))
+
+    mock.module('../../../modules/file/file.repository', () => ({
+        default: {
+            findByFolderId: mockFileFindByFolderId,
+        },
+    }))
+
+    mock.module('../../../db', () => ({
+        default: {
+            select: () => ({
+                from: () => ({
+                    where: () => ({
+                        limit: () => ({ then: mockDbThen }),
+                    }),
+                }),
+            }),
+        },
+    }))
 })
 
-let folderService: { getRoots: Function; getChildren: Function; search: Function }
+let folderService: Record<string, Function>
 
 beforeAll(async () => {
     const mod = await import('../../../modules/folder/folder.service')
@@ -115,5 +144,78 @@ describe('folderService.search', () => {
             cursorDate: new Date('2024-01-01T00:00:00.000Z'),
             cursorId: '550e8400-e29b-41d4-a716-446655440001',
         })
+    })
+})
+
+describe('folderService.getFolderContents', () => {
+    test('returns folder with combined children', async () => {
+        mockDbThen.mockImplementationOnce((fn: (rows: unknown[]) => unknown) => fn([mockFolderRow]))
+
+        const result = await folderService.getFolderContents('550e8400-e29b-41d4-a716-446655440001')
+
+        expect(result.folder).not.toBeNull()
+        expect(result.folder!.name).toBe('Documents')
+        expect(result.data).toHaveLength(2)
+        expect(result.meta.hasMore).toBe(false)
+    })
+
+    test('returns null folder when id not found', async () => {
+        mockDbThen.mockImplementationOnce((fn: (rows: unknown[]) => unknown) => fn([]))
+
+        const result = await folderService.getFolderContents('nonexistent')
+
+        expect(result.folder).toBeNull()
+    })
+
+    test('combines folder and file children', async () => {
+        mockFindChildren.mockImplementationOnce(() => Promise.resolve([
+            {
+                id: 'folder-1',
+                name: 'SubFolder',
+                parentId: 'parent',
+                hasChildren: false,
+                createdAt: new Date('2024-01-02T00:00:00.000Z'),
+                updatedAt: new Date('2024-01-02T00:00:00.000Z'),
+                deletedAt: null,
+            },
+        ]))
+        mockFileFindByFolderId.mockImplementationOnce(() => Promise.resolve([
+            {
+                id: 'file-1',
+                name: 'doc.txt',
+                mimeType: 'text/plain',
+                size: 100,
+                folderId: 'parent',
+                storagePath: 'parent/doc.txt',
+                createdAt: new Date('2024-01-01T00:00:00.000Z'),
+                updatedAt: new Date('2024-01-01T00:00:00.000Z'),
+                deletedAt: null,
+            },
+        ]))
+
+        const result = await folderService.getFolderContents('parent')
+
+        expect(result.data).toHaveLength(2)
+        expect(result.data[0].type).toBe('file')
+        expect(result.data[1].type).toBe('folder')
+    })
+
+    test('paginates combined results', async () => {
+        const children = Array.from({ length: 5 }, (_, i) => ({
+            id: `child-${i}`,
+            name: `Child ${i}`,
+            parentId: 'parent',
+            hasChildren: false,
+            createdAt: new Date(`2024-01-0${i + 1}T00:00:00.000Z`),
+            updatedAt: new Date(`2024-01-0${i + 1}T00:00:00.000Z`),
+            deletedAt: null,
+        }))
+        mockFindChildren.mockImplementationOnce(() => Promise.resolve(children))
+        mockFileFindByFolderId.mockImplementationOnce(() => Promise.resolve([]))
+
+        const result = await folderService.getFolderContents('parent', 3)
+
+        expect(result.data).toHaveLength(3)
+        expect(result.meta.hasMore).toBe(true)
     })
 })

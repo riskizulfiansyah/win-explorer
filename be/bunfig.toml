@@ -3,4 +3,5 @@ coveragePathIgnorePatterns = [
   "src/index.ts",
   "src/db/**",
   "src/modules/folder/folder.route.ts",
+  "src/modules/file/file.route.ts",
 ]

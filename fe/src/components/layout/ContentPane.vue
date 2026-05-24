@@ -26,12 +26,12 @@
         :key="item.id"
         :item="item"
         :selected="selectedId === item.id"
-        @click="selectedId = item.id"
+        @click="selectedId = item.id; setSelectedItem(item.id)"
         @dblclick="handleDoubleClick(item)"
       />
 
       <!-- Empty space clickable to deselect -->
-      <div class="flex-1 min-h-24" @click="selectedId = null" />
+      <div class="flex-1 min-h-24" @click="selectedId = null; setSelectedItem(null)" />
     </div>
   </main>
 </template>
@@ -46,6 +46,7 @@ export interface FileItem {
   name: string
   type: 'folder' | 'file'
   ext?: string
+  url?: string
   dateModified: string
   dateCreated: string
   size?: string
@@ -53,34 +54,55 @@ export interface FileItem {
 
 const selectedId = ref<string | null>(null)
 
-const { roots, getChildrenOf, activeFolderId, loadingFolderIds, selectFolder, toggleFolder, isExpanded, folderMap } = useFolder()
+const { roots, getChildrenOf, getFilesOf, activeFolderId, loadingFolderIds, selectFolder, toggleFolder, isExpanded, folderMap, setSelectedItem } = useFolder()
 
 const isLoadingContent = computed(() => {
   return loadingFolderIds.value.has(activeFolderId.value)
 })
 
 const currentItems = computed<FileItem[]>(() => {
-  const folders = activeFolderId.value === 'this-storage'
-    ? roots.value
-    : getChildrenOf(activeFolderId.value)
+  if (activeFolderId.value === 'this-storage') {
+    return roots.value.map(folder => ({
+      id: folder.id,
+      name: folder.name,
+      type: 'folder' as const,
+      dateModified: new Date(folder.updatedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+      dateCreated: new Date(folder.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+    }))
+  }
 
-  return folders.map(folder => ({
+  const folders = getChildrenOf(activeFolderId.value).map(folder => ({
     id: folder.id,
     name: folder.name,
-    type: 'folder',
+    type: 'folder' as const,
     dateModified: new Date(folder.updatedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
     dateCreated: new Date(folder.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
   }))
+
+  const files = getFilesOf(activeFolderId.value).map(file => ({
+    id: file.id,
+    name: file.name,
+    type: 'file' as const,
+    ext: file.ext,
+    url: file.url,
+    dateModified: new Date(file.updatedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+    dateCreated: new Date(file.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+  }))
+
+  return [...folders, ...files].sort(
+    (a, b) => new Date(a.dateCreated).getTime() - new Date(b.dateCreated).getTime()
+  )
 })
 
 async function handleDoubleClick(item: FileItem) {
   if (item.type === 'folder') {
     await selectFolder(item.id)
-    // Also expand the tree node if it has children and is not yet open
     const folder = folderMap.value.get(item.id)
     if (folder && folder.hasChildren && !isExpanded(item.id)) {
       await toggleFolder(folder)
     }
+  } else if (item.url) {
+    window.open(item.url, '_blank')
   }
 }
 </script>
